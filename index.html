@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Секретное сообщение</title>
+<meta name="claude:search" content="Интерактивная открытка: чёрный экран в стиле терминала, кнопка открывает секретное сообщение, и из фраз «я тебя люблю» на разных языках собирается красное сердце.">
+<style>
+:root{color-scheme:dark;--bg:#000;--text:#fff;--red:#d7234b;--btn:#91001f;--ok:#32dc82;--dim:#8c8c8c}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace}
+#term{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 24px;font-size:clamp(12px,3.5vw,17px);cursor:pointer;transition:opacity .4s}
+#term p{margin:0 0 8px;min-height:1.4em}
+#sys{color:var(--red)}
+#ok{color:var(--ok);font-weight:700}
+.late{visibility:hidden}
+.ready .late{visibility:visible}
+#msg{font-style:italic;margin:24px 0 20px}
+button{align-self:flex-start;font:700 1em ui-monospace,monospace;color:var(--text);background:var(--btn);border:1px solid var(--red);border-radius:4px;padding:16px 22px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+#hint{color:var(--dim);font-size:.75em;margin-top:18px}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.gone{opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Сердце из слов «я тебя люблю»"></canvas>
+<div id="term">
+  <p id="sys"></p>
+  <p>[status] <span id="ok" class="late">READY</span></p>
+  <p id="msg" class="late">&gt; Секретное сообщение для тебя, открой его</p>
+  <button class="late">🔒 СЕКРЕТНОЕ СООБЩЕНИЕ</button>
+  <p id="hint" class="late">(или просто нажми в любом месте)</p>
+</div>
+<script>
+const term=document.getElementById('term'),sys=document.getElementById('sys');
+const line='[system] Initializing heart.PROTOCOL_v2.0...';
+let n=0,opened=false;
+const typing=setInterval(()=>{sys.textContent=line.slice(0,++n);if(n>=line.length){clearInterval(typing);setTimeout(()=>term.classList.add('ready'),250)}},35);
+
+const words=['Я тебя люблю','I love you','Te amo','Ti amo',"Je t’aime",'Ich liebe dich','Eu te amo','Σ’ αγαπώ','Seni seviyorum','Ik hou van jou','Kocham cię','Jag älskar dig','Aku cinta kamu','Anh yêu em','Я тебе кохаю','사랑해','我爱你','愛してる','ฉันรักเธอ','मैं तुमसे प्यार करता हूँ'];
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let items=[],start=0,W,H;
+const font=s=>`700 ${s}px Arial, sans-serif`;
+
+function build(){
+  W=innerWidth;H=innerHeight;const d=devicePixelRatio||1;
+  cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  const u=Math.min(W*.96/32,H*.8/29),cx=W/2,top=H/2-14.5*u;
+  const path=new Path2D();
+  for(let i=0;i<=200;i++){const t=i/200*Math.PI*2;
+    const x=cx+16*Math.sin(t)**3*u;
+    const y=top+(11.9-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)))*u;
+    i?path.lineTo(x,y):path.moveTo(x,y)}
+  const m=document.createElement('canvas').getContext('2d');
+  const inside=(x,y)=>m.isPointInPath(path,x,y);
+  const boxes=[];items=[];
+  const k=u*32/380;
+  [[15,60],[12,700],[10,2000],[8,3500],[6.5,4000]].forEach(([size,tries])=>{
+    const s=size*k;
+    for(let i=0;i<tries;i++){
+      const w=words[Math.random()*words.length|0];
+      g.font=font(s);const l=g.measureText(w).width;
+      const x=cx+(Math.random()*32-16)*u,y=top+Math.random()*29*u;
+      const a=x-l/2,b=x+l/2,c=y-s*.6,e=y+s*.6;
+      if(![a,x,b].every(px=>inside(px,c)&&inside(px,e)))continue;
+      if(boxes.some(q=>b+2>q[0]&&a-2<q[1]&&e+1>q[2]&&c-1<q[3]))continue;
+      boxes.push([a,b,c,e]);items.push({w,x,y,s});
+    }
+  });
+  /* сначала контур двумя потоками сверху вниз, потом середина */
+  const edge=p=>[[-14,0],[14,0],[0,-14],[0,14]].some(([dx,dy])=>!inside(p.x+dx*k*2,p.y+dy*k));
+  const out=items.filter(edge).sort((p,q)=>p.y-q.y),fill=items.filter(p=>!edge(p)).sort(()=>Math.random()-.5);
+  out.forEach((p,i)=>p.t=i/out.length*3500);
+  fill.forEach((p,i)=>p.t=3500+i/fill.length*6000);
+  items=out.concat(fill);
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(now){
+  g.clearRect(0,0,W,H);
+  g.textAlign='center';g.textBaseline='middle';
+  const el=still?1e9:now-start;
+  for(const p of items){
+    const a=el-p.t;if(a<0)continue;
+    const f=Math.min(1,Math.max(0,(a-350)/400));
+    g.globalAlpha=Math.min(1,a/150);
+    g.fillStyle=`rgb(${255-40*f},${255-213*f},${255-197*f})`;
+    g.font=font(p.s);g.fillText(p.w,p.x,p.y);
+  }
+  g.globalAlpha=1;
+  requestAnimationFrame(draw);
+}
+function open(){
+  if(opened)return;opened=true;
+  term.classList.add('gone');build();
+  start=performance.now()+400;requestAnimationFrame(draw);
+}
+term.addEventListener('click',open);
+addEventListener('resize',()=>{if(opened)build()});
+</script>
+</body>
+</html>
